@@ -4,6 +4,10 @@ ctetris
 *.out
 *.app
 
+# WebAssembly files
+*.wasm
+*.js.mem
+
 # Object files
 *.o
 *.obj

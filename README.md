@@ -50,12 +50,36 @@ sudo dnf install ncurses-devel
 
 ## 编译与运行
 
+### 终端版本
+
 ```bash
 # 编译
 gcc -o ctetris ctetris.c -lncurses
+# 或使用 Makefile
+make terminal
 
 # 运行
 ./ctetris
+```
+
+### WebAssembly 版本
+
+```bash
+# 安装 Emscripten SDK (首次使用)
+git clone https://github.com/emscripten-core/emsdk.git
+cd emsdk
+./emsdk install latest
+./emsdk activate latest
+source ./emsdk_env.sh
+
+# 编译为 WebAssembly
+make wasm
+# 或直接运行脚本
+./build.sh
+
+# 启动本地服务器并运行
+make serve
+# 然后在浏览器中打开 http://localhost:8000
 ```
 
 ## 游戏操作
@@ -80,10 +104,22 @@ gcc -o ctetris ctetris.c -lncurses
 
 ## 技术特点
 
+### 统一代码库
+- 使用条件编译支持两种版本
+- 终端版本：使用 ncurses 库，支持彩色显示
+- Web 版本：编译为 WebAssembly，在浏览器中运行
+- 相同的游戏逻辑，不同的渲染方式
+
+### 终端版本特性
 - 使用 ncurses 库实现终端图形界面
 - 支持颜色显示，自动检测终端颜色支持
 - 非阻塞输入处理，保证游戏流畅性
-- 模块化代码设计，易于维护和扩展
+
+### Web 版本特性
+- 编译为 WebAssembly，性能接近原生
+- 使用 HTML5 和 JavaScript 渲染
+- 支持现代浏览器，无需安装额外软件
+- 响应式设计，适配不同屏幕尺寸
 
 ## 兼容性说明
 

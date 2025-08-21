@@ -1,8 +1,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
-#include <ncurses.h>
-#include <unistd.h>
+
+#ifdef __EMSCRIPTEN__
+    // WebAssembly build
+    #include <emscripten.h>
+    #define WASM_BUILD
+#else
+    // Terminal build
+    #include <ncurses.h>
+    #include <unistd.h>
+    #define TERMINAL_BUILD
+#endif
 
 #define WIDTH 10
 #define HEIGHT 20
@@ -49,16 +58,37 @@ int tetromino_colors[7] = {COLOR_I, COLOR_O, COLOR_T, COLOR_S, COLOR_Z, COLOR_J,
 
 // Function prototypes
 void init_game();
-void init_colors();
 void spawn_piece();
-void draw_board();
 int check_collision(int dx, int dy, int rot);
 void place_piece();
 void clear_lines();
-void handle_input();
 void drop_piece();
 int get_drop_delay();
 
+#ifdef TERMINAL_BUILD
+void init_colors();
+void draw_board();
+void handle_input();
+#endif
+
+#ifdef WASM_BUILD
+// Export functions for JavaScript
+EMSCRIPTEN_KEEPALIVE int* get_board();
+EMSCRIPTEN_KEEPALIVE int get_current_piece_info(int index);
+EMSCRIPTEN_KEEPALIVE int move_left();
+EMSCRIPTEN_KEEPALIVE int move_right();
+EMSCRIPTEN_KEEPALIVE int move_down();
+EMSCRIPTEN_KEEPALIVE int rotate_piece();
+EMSCRIPTEN_KEEPALIVE void drop_piece_wasm();
+EMSCRIPTEN_KEEPALIVE int get_score();
+EMSCRIPTEN_KEEPALIVE int get_level();
+EMSCRIPTEN_KEEPALIVE int get_lines();
+EMSCRIPTEN_KEEPALIVE int is_game_over();
+EMSCRIPTEN_KEEPALIVE void update_game();
+EMSCRIPTEN_KEEPALIVE void init_game_wasm();
+#endif
+
+#ifdef TERMINAL_BUILD
 int main() {
     srand(time(NULL));
     init_game();
@@ -90,7 +120,16 @@ int main() {
     printf("\033[1;32mGame Over! Score: %d\033[0m\n", score);
     return 0;
 }
+#endif
 
+#ifdef WASM_BUILD
+int main() {
+    // WASM version doesn't need a main loop
+    return 0;
+}
+#endif
+
+#ifdef TERMINAL_BUILD
 void init_colors() {
     // Initialize color pairs with background colors for better visibility
     init_pair(COLOR_I, COLOR_BLACK, COLOR_CYAN);      // I piece - Cyan background
@@ -103,6 +142,7 @@ void init_colors() {
     init_pair(COLOR_BOARD, COLOR_WHITE, COLOR_BLACK); // Board - White on black
     init_pair(COLOR_BORDER, COLOR_WHITE, COLOR_BLACK); // Border - White on black
 }
+#endif
 
 void init_game() {
     for (int y = 0; y < HEIGHT; y++) {
@@ -110,8 +150,19 @@ void init_game() {
             board[y][x] = 0;
         }
     }
+    score = 0;
+    level = 1;
+    lines_cleared = 0;
+    game_over = 0;
     spawn_piece();
 }
+
+#ifdef WASM_BUILD
+void init_game_wasm() {
+    srand(time(NULL));
+    init_game();
+}
+#endif
 
 void spawn_piece() {
     current_type = rand() % 7;
@@ -123,6 +174,7 @@ void spawn_piece() {
     }
 }
 
+#ifdef TERMINAL_BUILD
 void draw_board() {
     clear();
     
@@ -230,6 +282,7 @@ void draw_board() {
     
     refresh();
 }
+#endif
 
 int check_collision(int dx, int dy, int rot) {
     int new_rot = (current_rotation + rot + 4) % 4;
@@ -286,6 +339,7 @@ void clear_lines() {
     }
 }
 
+#ifdef TERMINAL_BUILD
 void handle_input() {
     int ch = getch();
     switch (ch) {
@@ -310,6 +364,7 @@ void handle_input() {
             break;
     }
 }
+#endif
 
 void drop_piece() {
     if (!check_collision(0, 1, 0)) {
@@ -323,3 +378,81 @@ int get_drop_delay() {
     // Delay in loop iterations (each ~10ms), so 100 = 1s
     return 100 / level;
 }
+
+#ifdef WASM_BUILD
+// WebAssembly specific functions
+int* get_board() {
+    return (int*)board;
+}
+
+int get_current_piece_info(int index) {
+    switch(index) {
+        case 0: return current_x;
+        case 1: return current_y;
+        case 2: return current_type;
+        case 3: return current_rotation;
+        default: return 0;
+    }
+}
+
+int move_left() {
+    if (!check_collision(-1, 0, 0)) {
+        current_x--;
+        return 1;
+    }
+    return 0;
+}
+
+int move_right() {
+    if (!check_collision(1, 0, 0)) {
+        current_x++;
+        return 1;
+    }
+    return 0;
+}
+
+int move_down() {
+    if (!check_collision(0, 1, 0)) {
+        current_y++;
+        return 1;
+    }
+    return 0;
+}
+
+int rotate_piece() {
+    if (!check_collision(0, 0, 1)) {
+        current_rotation = (current_rotation + 1) % 4;
+        return 1;
+    }
+    return 0;
+}
+
+void drop_piece_wasm() {
+    while (!check_collision(0, 1, 0)) {
+        current_y++;
+    }
+    place_piece();
+}
+
+int get_score() {
+    return score;
+}
+
+int get_level() {
+    return level;
+}
+
+int get_lines() {
+    return lines_cleared;
+}
+
+int is_game_over() {
+    return game_over;
+}
+
+void update_game() {
+    if (!move_down()) {
+        place_piece();
+    }
+}
+#endif
