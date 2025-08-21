@@ -74,6 +74,8 @@ void handle_input();
 #ifdef WASM_BUILD
 // Export functions for JavaScript
 EMSCRIPTEN_KEEPALIVE int* get_board();
+EMSCRIPTEN_KEEPALIVE int get_board_cell(int x, int y);
+EMSCRIPTEN_KEEPALIVE char* get_board_string();
 EMSCRIPTEN_KEEPALIVE int get_current_piece_info(int index);
 EMSCRIPTEN_KEEPALIVE int move_left();
 EMSCRIPTEN_KEEPALIVE int move_right();
@@ -383,6 +385,28 @@ int get_drop_delay() {
 // WebAssembly specific functions
 int* get_board() {
     return (int*)board;
+}
+
+int get_board_cell(int x, int y) {
+    if (x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT) {
+        return board[y][x];
+    }
+    return 0;
+}
+
+// 返回棋盘的字符串表示
+char* get_board_string() {
+    static char board_str[21 * 11]; // 20行 * (10字符 + 1换行符) + 1结束符
+    int pos = 0;
+    
+    for (int y = 0; y < HEIGHT; y++) {
+        for (int x = 0; x < WIDTH; x++) {
+            board_str[pos++] = board[y][x] > 0 ? '0' + board[y][x] : '0';
+        }
+        board_str[pos++] = '\n';
+    }
+    board_str[pos] = '\0';
+    return board_str;
 }
 
 int get_current_piece_info(int index) {

@@ -27,9 +27,12 @@
             border: 2px solid #fff;
             background: #111;
             font-size: 12px;
-            line-height: 1;
+            line-height: 1.2;
             font-family: monospace;
             padding: 10px;
+            white-space: pre;
+            min-width: 240px;
+            min-height: 480px;
         }
         
         .game-info {
@@ -185,28 +188,33 @@
         }
         
         function renderGame() {
-            if (!wasmModule) return;
+            if (!wasmModule) {
+                console.log('WASM module not loaded');
+                return;
+            }
             
-            const boardPtr = wasmModule.ccall('get_board', 'number', [], []);
-            const board = new Int32Array(wasmModule.HEAP32.buffer, boardPtr >> 2, 200); // 10*20, 右移2位因为Int32是4字节
-            
-            // 获取当前方块信息
-            const currentX = wasmModule.ccall('get_current_piece_info', 'number', ['number'], [0]);
-            const currentY = wasmModule.ccall('get_current_piece_info', 'number', ['number'], [1]);
-            const currentType = wasmModule.ccall('get_current_piece_info', 'number', ['number'], [2]);
-            const currentRotation = wasmModule.ccall('get_current_piece_info', 'number', ['number'], [3]);
+            try {
+                // 使用字符串方法获取棋盘数据
+                const boardStrPtr = wasmModule.ccall('get_board_string', 'number', [], []);
+                const boardStr = wasmModule.UTF8ToString(boardStrPtr);
+                const lines = boardStr.split('\n').slice(0, 20); // 只取前20行
+                
+                const renderBoard = Array(20).fill().map(() => Array(10).fill(0));
+                for (let y = 0; y < 20 && y < lines.length; y++) {
+                    for (let x = 0; x < 10 && x < lines[y].length; x++) {
+                        renderBoard[y][x] = parseInt(lines[y][x]) || 0;
+                    }
+                }
+                
+                // 获取当前方块信息
+                const currentX = wasmModule.ccall('get_current_piece_info', 'number', ['number'], [0]);
+                const currentY = wasmModule.ccall('get_current_piece_info', 'number', ['number'], [1]);
+                const currentType = wasmModule.ccall('get_current_piece_info', 'number', ['number'], [2]);
+                const currentRotation = wasmModule.ccall('get_current_piece_info', 'number', ['number'], [3]);
+                
+                console.log('Board ptr:', boardPtr, 'Current piece:', currentX, currentY, currentType, currentRotation);
             
             let html = '';
-            
-            // 创建临时棋盘用于渲染
-            const renderBoard = Array(20).fill().map(() => Array(10).fill(0));
-            
-            // 复制棋盘状态
-            for (let y = 0; y < 20; y++) {
-                for (let x = 0; x < 10; x++) {
-                    renderBoard[y][x] = board[y * 10 + x];
-                }
-            }
             
             // 添加当前方块到渲染棋盘
             if (currentType >= 0 && currentType < 7) {
@@ -230,9 +238,10 @@
                         html += '··';
                     }
                 }
-                html += '\n';
+                html += '<br>';
             }
             
+            console.log('Rendering board, HTML length:', html.length);
             document.getElementById('gameBoard').innerHTML = html;
             
             // 更新分数信息
@@ -247,24 +256,40 @@
                 document.getElementById('finalScore').textContent = wasmModule.ccall('get_score', 'number', [], []);
                 document.getElementById('gameOver').style.display = 'block';
             }
+            } catch (error) {
+                console.error('Render error:', error);
+                document.getElementById('gameBoard').innerHTML = '<div style="color: red;">渲染错误: ' + error.message + '</div>';
+            }
         }
         
         function startGame() {
-            if (!wasmModule) return;
+            if (!wasmModule) {
+                console.log('Cannot start game: WASM module not loaded');
+                return;
+            }
             
-            wasmModule.ccall('init_game_wasm', null, [], []);
-            gameRunning = true;
-            document.getElementById('gameOver').style.display = 'none';
-            
-            // 游戏循环
-            gameLoop = setInterval(() => {
-                if (gameRunning) {
-                    wasmModule.ccall('update_game', null, [], []);
-                    renderGame();
-                }
-            }, 500); // 500ms 间隔
-            
-            renderGame();
+            console.log('Starting game...');
+            try {
+                wasmModule.ccall('init_game_wasm', null, [], []);
+                gameRunning = true;
+                document.getElementById('gameOver').style.display = 'none';
+                
+                // 立即渲染一次
+                renderGame();
+                
+                // 游戏循环
+                gameLoop = setInterval(() => {
+                    if (gameRunning) {
+                        wasmModule.ccall('update_game', null, [], []);
+                        renderGame();
+                    }
+                }, 500); // 500ms 间隔
+                
+                console.log('Game started successfully');
+            } catch (error) {
+                console.error('Failed to start game:', error);
+                document.getElementById('gameBoard').innerHTML = '<div style="color: red;">游戏启动失败: ' + error.message + '</div>';
+            }
         }
         
         function restartGame() {

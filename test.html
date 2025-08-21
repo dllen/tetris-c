@@ -1,55 +1,57 @@
 <!DOCTYPE html>
 <html>
+
 <head>
     <title>WASM Test</title>
 </head>
+
 <body>
     <h1>WASM 测试</h1>
     <div id="status">加载中...</div>
     <div id="board"></div>
     <button onclick="testGame()">测试游戏</button>
-    
+
     <script>
         let Module = {
-            onRuntimeInitialized: function() {
+            onRuntimeInitialized: function () {
                 console.log('WASM 运行时已初始化');
                 document.getElementById('status').textContent = 'WASM 已加载';
-                
+
                 // 测试函数调用
                 try {
                     Module.ccall('init_game_wasm', null, [], []);
                     console.log('游戏初始化成功');
-                    
+
                     const score = Module.ccall('get_score', 'number', [], []);
                     console.log('当前分数:', score);
-                    
+
                     document.getElementById('status').textContent = 'WASM 已加载并初始化游戏';
                 } catch (error) {
                     console.error('函数调用错误:', error);
                     document.getElementById('status').textContent = '函数调用失败: ' + error.message;
                 }
             },
-            onAbort: function(what) {
+            onAbort: function (what) {
                 console.error('WASM 中止:', what);
                 document.getElementById('status').textContent = 'WASM 加载失败: ' + what;
             }
         };
-        
+
         function testGame() {
             try {
                 // 获取棋盘
                 const boardPtr = Module.ccall('get_board', 'number', [], []);
                 const board = new Int32Array(Module.HEAP32.buffer, boardPtr >> 2, 200);
-                
+
                 // 获取当前方块信息
                 const currentX = Module.ccall('get_current_piece_info', 'number', ['number'], [0]);
                 const currentY = Module.ccall('get_current_piece_info', 'number', ['number'], [1]);
                 const currentType = Module.ccall('get_current_piece_info', 'number', ['number'], [2]);
-                
+
                 console.log('棋盘指针:', boardPtr);
                 console.log('当前方块位置:', currentX, currentY);
                 console.log('当前方块类型:', currentType);
-                
+
                 // 简单渲染
                 let html = '';
                 for (let y = 0; y < 20; y++) {
@@ -60,7 +62,7 @@
                     html += '<br>';
                 }
                 document.getElementById('board').innerHTML = html;
-                
+
             } catch (error) {
                 console.error('测试失败:', error);
                 document.getElementById('status').textContent = '测试失败: ' + error.message;
@@ -69,4 +71,5 @@
     </script>
     <script src="ctetris.js"></script>
 </body>
+
 </html>

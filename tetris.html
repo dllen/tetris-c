@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>俄罗斯方块</title>
+    <style>
+        body {
+            font-family: monospace;
+            background: #000;
+            color: #fff;
+            margin: 0;
+            padding: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        
+        .container {
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+        }
+        
+        .game-board {
+            border: 2px solid #fff;
+            background: #111;
+            padding: 10px;
+            font-size: 12px;
+            line-height: 1;
+            font-family: monospace;
+            width: 240px;
+            height: 480px;
+            overflow: hidden;
+            white-space: pre;
+        }
+        
+        .info {
+            background: #222;
+            padding: 20px;
+            border-radius: 8px;
+            min-width: 200px;
+        }
+        
+        .info h2 {
+            margin-top: 0;
+            color: #4CAF50;
+        }
+        
+        .score {
+            margin: 10px 0;
+            font-size: 16px;
+        }
+        
+        .controls {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid #444;
+        }
+        
+        .controls h3 {
+            color: #2196F3;
+        }
+        
+        .game-over {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: #fff;
+            padding: 30px;
+            border-radius: 10px;
+            text-align: center;
+            border: 2px solid #f44336;
+            display: none;
+        }
+        
+        .restart-btn {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 15px;
+        }
+        
+        /* 方块颜色 */
+        .c1 { color: #00FFFF; } /* I - Cyan */
+        .c2 { color: #FFFF00; } /* O - Yellow */
+        .c3 { color: #FF00FF; } /* T - Magenta */
+        .c4 { color: #00FF00; } /* S - Green */
+        .c5 { color: #FF0000; } /* Z - Red */
+        .c6 { color: #0000FF; } /* J - Blue */
+        .c7 { color: #FFFFFF; } /* L - White */
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="game-board" id="board"></div>
+        <div class="info">
+            <h2>俄罗斯方块</h2>
+            <div class="score">分数: <span id="score">0</span></div>
+            <div class="score">等级: <span id="level">1</span></div>
+            <div class="score">行数: <span id="lines">0</span></div>
+            
+            <div class="controls">
+                <h3>操作说明</h3>
+                <div>← → : 左右移动</div>
+                <div>↓ : 加速下落</div>
+                <div>↑ : 旋转方块</div>
+                <div>空格 : 瞬间下落</div>
+                <div>R : 重新开始</div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="game-over" id="gameOver">
+        <h2>游戏结束!</h2>
+        <p>最终分数: <span id="finalScore">0</span></p>
+        <button class="restart-btn" onclick="restart()">重新开始</button>
+    </div>
+
+    <script>
+        // 设置 Module 配置，在 WASM 加载前
+        window.Module = {
+            onRuntimeInitialized: function() {
+                console.log('WASM loaded');
+                startGame();
+            }
+        };
+        
+        let gameRunning = false;
+        let gameLoop;
+        
+        function startGame() {
+            try {
+                window.Module.ccall('init_game', null, [], []);
+                gameRunning = true;
+                document.getElementById('gameOver').style.display = 'none';
+                
+                render();
+                
+                gameLoop = setInterval(() => {
+                    if (gameRunning) {
+                        window.Module.ccall('update_game', null, [], []);
+                        render();
+                    }
+                }, 500);
+                
+            } catch (error) {
+                console.error('Game start failed:', error);
+            }
+        }
+        
+        function render() {
+            try {
+                // 获取游戏状态
+                const currentX = window.Module.ccall('get_current_x', 'number', [], []);
+                const currentY = window.Module.ccall('get_current_y', 'number', [], []);
+                const currentType = window.Module.ccall('get_current_type', 'number', [], []);
+                const currentRotation = window.Module.ccall('get_current_rotation', 'number', [], []);
+                
+                // 创建显示数组
+                let display = [];
+                for (let y = 0; y < 20; y++) {
+                    display[y] = [];
+                    for (let x = 0; x < 10; x++) {
+                        display[y][x] = window.Module.ccall('get_cell', 'number', ['number', 'number'], [x, y]);
+                    }
+                }
+                
+                // 添加当前方块
+                if (currentType >= 0 && currentType < 7) {
+                    // 简化的方块形状
+                    const shapes = [
+                        // I
+                        [[[0,0],[1,0],[2,0],[3,0]], [[0,0],[0,1],[0,2],[0,3]]],
+                        // O
+                        [[[0,0],[0,1],[1,0],[1,1]]],
+                        // T
+                        [[[0,0],[1,0],[2,0],[1,1]], [[0,0],[0,1],[0,2],[1,1]], [[0,1],[1,1],[2,1],[1,0]], [[0,1],[1,0],[1,1],[1,2]]],
+                        // S
+                        [[[0,1],[0,2],[1,0],[1,1]], [[0,0],[1,0],[1,1],[2,1]]],
+                        // Z
+                        [[[0,0],[0,1],[1,1],[1,2]], [[0,1],[1,0],[1,1],[2,0]]],
+                        // J
+                        [[[0,0],[1,0],[2,0],[2,1]], [[0,0],[0,1],[1,1],[2,1]], [[0,0],[0,1],[1,0],[2,0]], [[0,0],[1,0],[0,1],[0,2]]],
+                        // L
+                        [[[0,1],[1,1],[2,1],[2,0]], [[0,0],[1,0],[2,0],[2,1]], [[0,0],[0,1],[1,1],[2,1]], [[0,0],[0,1],[1,0],[2,0]]]
+                    ];
+                    
+                    if (shapes[currentType] && shapes[currentType][currentRotation % shapes[currentType].length]) {
+                        const shape = shapes[currentType][currentRotation % shapes[currentType].length];
+                        for (let i = 0; i < shape.length; i++) {
+                            const px = currentX + shape[i][0];
+                            const py = currentY + shape[i][1];
+                            if (py >= 0 && py < 20 && px >= 0 && px < 10) {
+                                display[py][px] = currentType + 1;
+                            }
+                        }
+                    }
+                }
+                
+                // 渲染到页面
+                let html = '';
+                for (let y = 0; y < 20; y++) {
+                    for (let x = 0; x < 10; x++) {
+                        const cell = display[y][x];
+                        if (cell > 0) {
+                            html += `<span class="c${cell}">██</span>`;
+                        } else {
+                            html += '··';
+                        }
+                    }
+                    html += '\n';
+                }
+                
+                document.getElementById('board').innerHTML = html;
+                
+                // 更新分数
+                document.getElementById('score').textContent = window.Module.ccall('get_score', 'number', [], []);
+                document.getElementById('level').textContent = window.Module.ccall('get_level', 'number', [], []);
+                document.getElementById('lines').textContent = window.Module.ccall('get_lines', 'number', [], []);
+                
+                // 检查游戏结束
+                if (window.Module.ccall('is_game_over', 'number', [], [])) {
+                    gameRunning = false;
+                    clearInterval(gameLoop);
+                    document.getElementById('finalScore').textContent = window.Module.ccall('get_score', 'number', [], []);
+                    document.getElementById('gameOver').style.display = 'block';
+                }
+                
+            } catch (error) {
+                console.error('Render failed:', error);
+            }
+        }
+        
+        function restart() {
+            if (gameLoop) clearInterval(gameLoop);
+            startGame();
+        }
+        
+        // 键盘控制
+        document.addEventListener('keydown', (e) => {
+            if (!gameRunning) return;
+            
+            switch(e.key) {
+                case 'ArrowLeft':
+                    window.Module.ccall('move_left', 'number', [], []);
+                    render();
+                    break;
+                case 'ArrowRight':
+                    window.Module.ccall('move_right', 'number', [], []);
+                    render();
+                    break;
+                case 'ArrowDown':
+                    window.Module.ccall('move_down', 'number', [], []);
+                    render();
+                    break;
+                case 'ArrowUp':
+                    window.Module.ccall('rotate_piece', 'number', [], []);
+                    render();
+                    break;
+                case ' ':
+                    window.Module.ccall('drop_piece', null, [], []);
+                    render();
+                    e.preventDefault();
+                    break;
+                case 'r':
+                case 'R':
+                    restart();
+                    break;
+            }
+        });
+    </script>
+    <script src="tetris_simple.js"></script>
+</body>
+</html>

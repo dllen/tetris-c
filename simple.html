@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>简单测试</title>
+    <style>
+        body { font-family: monospace; background: #000; color: #fff; padding: 20px; }
+        .board { border: 1px solid #fff; padding: 10px; background: #111; white-space: pre; }
+    </style>
+</head>
+<body>
+    <h1>简单 WASM 测试</h1>
+    <div id="status">加载中...</div>
+    <button onclick="test()">测试</button>
+    <div class="board" id="board"></div>
+    
+    <script>
+        let Module = {
+            onRuntimeInitialized: function() {
+                document.getElementById('status').textContent = 'WASM 已加载';
+                test();
+            }
+        };
+        
+        function test() {
+            try {
+                // 初始化游戏
+                Module.ccall('init_game_wasm', null, [], []);
+                
+                // 获取游戏状态
+                const score = Module.ccall('get_score', 'number', [], []);
+                const level = Module.ccall('get_level', 'number', [], []);
+                
+                // 获取当前方块信息
+                const currentX = Module.ccall('get_current_piece_info', 'number', ['number'], [0]);
+                const currentY = Module.ccall('get_current_piece_info', 'number', ['number'], [1]);
+                const currentType = Module.ccall('get_current_piece_info', 'number', ['number'], [2]);
+                
+                let html = `分数: ${score}, 等级: ${level}\n`;
+                html += `当前方块: 类型=${currentType}, 位置=(${currentX}, ${currentY})\n\n`;
+                
+                // 渲染棋盘
+                for (let y = 0; y < 20; y++) {
+                    for (let x = 0; x < 10; x++) {
+                        const cell = Module.ccall('get_board_cell', 'number', ['number', 'number'], [x, y]);
+                        html += cell > 0 ? '█' : '·';
+                    }
+                    html += '\n';
+                }
+                
+                document.getElementById('board').textContent = html;
+                document.getElementById('status').textContent = '测试成功！';
+                
+            } catch (error) {
+                document.getElementById('status').textContent = '错误: ' + error.message;
+                console.error(error);
+            }
+        }
+    </script>
+    <script src="ctetris.js"></script>
+</body>
+</html>

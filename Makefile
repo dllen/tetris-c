@@ -12,8 +12,26 @@ ctetris: ctetris.c
 	gcc -o ctetris ctetris.c -lncurses
 
 # 编译 WebAssembly 版本
-wasm: ctetris.js
+wasm: tetris_simple.js
 
+# 简化版本 (推荐)
+tetris_simple.js: tetris_simple.c
+	@if ! command -v emcc >/dev/null 2>&1; then \
+		echo "错误: 未找到 emcc 命令"; \
+		echo "请先安装 Emscripten SDK"; \
+		echo "参考: https://emscripten.org/docs/getting_started/downloads.html"; \
+		exit 1; \
+	fi
+	emcc tetris_simple.c \
+		-o tetris_simple.js \
+		-s EXPORTED_FUNCTIONS='["_init_game","_get_cell","_get_current_x","_get_current_y","_get_current_type","_get_current_rotation","_get_score","_get_level","_get_lines","_is_game_over","_move_left","_move_right","_move_down","_rotate_piece","_drop_piece","_update_game","_get_piece_block"]' \
+		-s EXPORTED_RUNTIME_METHODS='["ccall","cwrap"]' \
+		-s ALLOW_MEMORY_GROWTH=1 \
+		-s NO_EXIT_RUNTIME=1 \
+		-O3
+	@echo "✅ WebAssembly 简化版本编译完成!"
+
+# 原版本 (可能有问题)
 ctetris.js: ctetris.c
 	@if ! command -v emcc >/dev/null 2>&1; then \
 		echo "错误: 未找到 emcc 命令"; \
@@ -47,7 +65,7 @@ serve: wasm
 
 # 清理编译产物
 clean:
-	rm -f ctetris ctetris.js ctetris.wasm
+	rm -f ctetris ctetris.js ctetris.wasm tetris_simple.js tetris_simple.wasm
 
 # 显示帮助信息
 help:

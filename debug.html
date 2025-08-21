@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>WASM 调试</title>
+    <style>
+        body { 
+            font-family: monospace; 
+            background: #000; 
+            color: #fff; 
+            padding: 20px; 
+        }
+        .board { 
+            border: 1px solid #fff; 
+            padding: 10px; 
+            background: #111; 
+            white-space: pre-line;
+            font-size: 14px;
+            line-height: 1.2;
+        }
+        .info { 
+            margin: 10px 0; 
+        }
+        button { 
+            margin: 5px; 
+            padding: 10px; 
+            font-size: 16px; 
+        }
+    </style>
+</head>
+<body>
+    <h1>WASM 俄罗斯方块调试</h1>
+    <div class="info" id="status">加载中...</div>
+    <div class="info" id="gameInfo"></div>
+    
+    <button onclick="initGame()">初始化游戏</button>
+    <button onclick="renderBoard()">渲染棋盘</button>
+    <button onclick="moveLeft()">左移</button>
+    <button onclick="moveRight()">右移</button>
+    <button onclick="rotate()">旋转</button>
+    <button onclick="drop()">下落</button>
+    
+    <div class="board" id="board">等待渲染...</div>
+    
+    <script>
+        let Module = {
+            onRuntimeInitialized: function() {
+                console.log('WASM 运行时已初始化');
+                document.getElementById('status').textContent = 'WASM 已加载，可以开始游戏';
+            },
+            onAbort: function(what) {
+                console.error('WASM 中止:', what);
+                document.getElementById('status').textContent = 'WASM 加载失败: ' + what;
+            }
+        };
+        
+        function initGame() {
+            try {
+                Module.ccall('init_game_wasm', null, [], []);
+                document.getElementById('status').textContent = '游戏已初始化';
+                renderBoard();
+            } catch (error) {
+                console.error('初始化失败:', error);
+                document.getElementById('status').textContent = '初始化失败: ' + error.message;
+            }
+        }
+        
+        function renderBoard() {
+            try {
+                // 获取棋盘数据
+                // 使用 get_board_cell 函数逐个获取棋盘数据
+                const board = [];
+                for (let y = 0; y < 20; y++) {
+                    for (let x = 0; x < 10; x++) {
+                        board[y * 10 + x] = Module.ccall('get_board_cell', 'number', ['number', 'number'], [x, y]);
+                    }
+                }
+                
+                // 获取当前方块信息
+                const currentX = Module.ccall('get_current_piece_info', 'number', ['number'], [0]);
+                const currentY = Module.ccall('get_current_piece_info', 'number', ['number'], [1]);
+                const currentType = Module.ccall('get_current_piece_info', 'number', ['number'], [2]);
+                const currentRotation = Module.ccall('get_current_piece_info', 'number', ['number'], [3]);
+                
+                // 获取游戏状态
+                const score = Module.ccall('get_score', 'number', [], []);
+                const level = Module.ccall('get_level', 'number', [], []);
+                const lines = Module.ccall('get_lines', 'number', [], []);
+                const gameOver = Module.ccall('is_game_over', 'number', [], []);
+                
+                // 显示游戏信息
+                document.getElementById('gameInfo').innerHTML = `
+                    分数: ${score} | 等级: ${level} | 行数: ${lines} | 游戏结束: ${gameOver ? '是' : '否'}<br>
+                    当前方块: 类型=${currentType}, 位置=(${currentX},${currentY}), 旋转=${currentRotation}
+                `;
+                
+                // 渲染棋盘
+                let html = '';
+                for (let y = 0; y < 20; y++) {
+                    for (let x = 0; x < 10; x++) {
+                        const cell = board[y * 10 + x];
+                        if (cell > 0) {
+                            html += '█';
+                        } else {
+                            html += '·';
+                        }
+                    }
+                    html += '\n';
+                }
+                
+                // 添加当前方块（简化版本）
+                if (currentType >= 0 && currentType < 7) {
+                    html += `\n当前方块类型: ${currentType}, 位置: (${currentX}, ${currentY})`;
+                }
+                
+                document.getElementById('board').textContent = html;
+                
+            } catch (error) {
+                console.error('渲染失败:', error);
+                document.getElementById('board').textContent = '渲染失败: ' + error.message;
+            }
+        }
+        
+        function moveLeft() {
+            try {
+                const result = Module.ccall('move_left', 'number', [], []);
+                console.log('左移结果:', result);
+                renderBoard();
+            } catch (error) {
+                console.error('左移失败:', error);
+            }
+        }
+        
+        function moveRight() {
+            try {
+                const result = Module.ccall('move_right', 'number', [], []);
+                console.log('右移结果:', result);
+                renderBoard();
+            } catch (error) {
+                console.error('右移失败:', error);
+            }
+        }
+        
+        function rotate() {
+            try {
+                const result = Module.ccall('rotate_piece', 'number', [], []);
+                console.log('旋转结果:', result);
+                renderBoard();
+            } catch (error) {
+                console.error('旋转失败:', error);
+            }
+        }
+        
+        function drop() {
+            try {
+                Module.ccall('drop_piece_wasm', null, [], []);
+                console.log('下落完成');
+                renderBoard();
+            } catch (error) {
+                console.error('下落失败:', error);
+            }
+        }
+    </script>
+    <script src="ctetris.js"></script>
+</body>
+</html>
